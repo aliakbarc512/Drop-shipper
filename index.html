@@ -239,6 +239,372 @@
   </div>
 
   <script>
+    // API Configurations
+    const API_CONFIG = {
+      key: "CHEEMA_KEY_QQ9G8966MLK8DWCD",
+      storageKey: "storeProducts"
+    };
+
+    let cart = [];
+
+    window.addEventListener('DOMContentLoaded', () => {
+      const isLoggedIn = localStorage.getItem('isLoggedIn');
+      if (isLoggedIn === 'true') {
+        showMainStoreDirectly();
+      }
+      loadSavedAddress();
+      renderUserProducts();
+    });
+
+    window.addEventListener('storage', (e) => {
+      if (e.key === API_CONFIG.storageKey) {
+        renderUserProducts();
+      }
+    });
+
+    function renderUserProducts() {
+      const productList = document.getElementById('productList');
+      const storeProducts = JSON.parse(localStorage.getItem(API_CONFIG.storageKey) || '[]');
+
+      // API Key Validation Check
+      const validProducts = storeProducts.filter(p => !p.apiKey || p.apiKey === API_CONFIG.key);
+
+      if (validProducts.length === 0) {
+        productList.innerHTML = `
+          <div style="grid-column: span 2; text-align:center; padding:50px 10px; color:#888;">
+            <i class="fa-solid fa-box-open" style="font-size:40px; margin-bottom:10px; color:#aaa;"></i>
+            <p style="font-size:13px;">اسٹور میں فی الحال کوئی پروڈکٹ موجود نہیں ہے۔</p>
+          </div>`;
+        return;
+      }
+
+      let html = '';
+      validProducts.forEach(prod => {
+        const safeDesc = (prod.desc || '').replace(/'/g, "\\'").replace(/"/g, '&quot;');
+        const safeTitle = (prod.title || '').replace(/'/g, "\\'").replace(/"/g, '&quot;');
+
+        html += `
+          <div class="product-card" data-title="${prod.title}">
+            <div class="product-img" onclick="openProductDetail('${safeTitle}', ${prod.price}, '${prod.imgUrl}', '${safeDesc}')">
+              <img src="${prod.imgUrl}" alt="${prod.title}" onerror="this.src='https://via.placeholder.com/150'"/>
+            </div>
+            <div class="product-info">
+              <b>${prod.title}</b>
+              <span class="product-price">Rs. ${prod.price.toLocaleString()}</span>
+            </div>
+            <button class="shop-now-btn" onclick="addToCart('${safeTitle}', ${prod.price}, '${prod.imgUrl}')">SHOP NOW</button>
+          </div>
+        `;
+      });
+
+      productList.innerHTML = html;
+    }
+
+    function handleSignUp(e) {
+      e.preventDefault();
+      localStorage.setItem('isLoggedIn', 'true');
+      showMainStoreDirectly();
+    }
+
+    function showMainStoreDirectly() {
+      document.getElementById('signUpScreen').classList.remove('active');
+      document.getElementById('signUpScreen').classList.add('hidden');
+      document.getElementById('mainStoreScreen').classList.remove('hidden');
+      document.getElementById('mainStoreScreen').classList.add('active');
+    }
+
+    function saveAddressLocally() {
+      const addressData = {
+        name: document.getElementById('custName').value,
+        phone: document.getElementById('custPhone').value,
+        city: document.getElementById('custCity').value,
+        address: document.getElementById('custAddress').value
+      };
+      localStorage.setItem('userAddressDetails', JSON.stringify(addressData));
+    }
+
+    function loadSavedAddress() {
+      const savedData = localStorage.getItem('userAddressDetails');
+      if (savedData) {
+        const data = JSON.parse(savedData);
+        document.getElementById('custName').value = data.name || '';
+        document.getElementById('custPhone').value = data.phone || '';
+        document.getElementById('custCity').value = data.city || '';
+        document.getElementById('custAddress').value = data.address || '';
+      }
+    }
+
+    function openProductDetail(title, price, imgUrl, desc) {
+      document.getElementById('detailTitle').innerText = title;
+      document.getElementById('detailPrice').innerText = 'Rs. ' + price.toLocaleString();
+      document.getElementById('detailImage').src = imgUrl;
+      document.getElementById('detailDescription').innerText = desc;
+
+      const buyBtn = document.getElementById('detailBuyBtn');
+      buyBtn.onclick = function() {
+        addToCart(title, price, imgUrl);
+        closeProductDetail();
+      };
+
+      document.getElementById('productDetailModal').classList.add('open');
+    }
+
+    function closeProductDetail() {
+      document.getElementById('productDetailModal').classList.remove('open');
+    }
+
+    function closeAllDrawers() {
+      document.getElementById('cartDrawer').classList.remove('open');
+      document.getElementById('cartOverlay').style.display = 'none';
+    }
+
+    function toggleCart() {
+      const drawer = document.getElementById('cartDrawer');
+      const overlay = document.getElementById('cartOverlay');
+      const isOpen = drawer.classList.contains('open');
+
+      closeAllDrawers();
+      if (!isOpen) {
+        drawer.classList.add('open');
+        overlay.style.display = 'block';
+      }
+    }
+
+    function addToCart(title, price, imgUrl) {
+      cart.push({ id: Date.now(), title, price, imgUrl });
+      updateCartUI();
+      toggleCart();
+    }
+
+    function removeFromCart(id) {
+      cart = cart.filter(item => item.id !== id);
+      updateCartUI();
+    }
+
+    function updateCartUI() {
+      const container = document.getElementById('cartItemsContainer');
+      const badge = document.getElementById('cartBadge');
+      const totalEl = document.getElementById('cartTotal');
+
+      badge.innerText = cart.length;
+
+      if (cart.length === 0) {
+        container.innerHTML = '<p style="text-align:center; font-size:11px; color:#888; margin-top:15px;">Your cart is empty.</p>';
+        totalEl.innerText = 'Rs. 0';
+        return;
+      }
+
+      let html = '';
+      let total = 0;
+
+      cart.forEach(item => {
+        total += item.price;
+        html += `
+          <div class="cart-item">
+            <div>
+              <b>${item.title}</b><br>
+              <span style="color:#a71822;">Rs. ${item.price}</span>
+            </div>
+            <i class="fa-solid fa-trash" style="color:red; cursor:pointer;" onclick="removeFromCart(${item.id})"></i>
+          </div>
+        `;
+      });
+
+      container.innerHTML = html;
+      totalEl.innerText = 'Rs. ' + total.toLocaleString();
+    }
+
+    function sendToWhatsApp() {
+      if (cart.length === 0) { alert("Pehle koi product add karein!"); return; }
+
+      const name = document.getElementById('custName').value.trim();
+      const phone = document.getElementById('custPhone').value.trim();
+      const city = document.getElementById('custCity').value.trim();
+      const address = document.getElementById('custAddress').value.trim();
+
+      if (!name || !phone || !city || !address) {
+        alert("Meharbani karke Name, Phone, City, aur Address poora bharein!");
+        return;
+      }
+
+      const targetNumber = "923292231778";
+      let total = 0;
+      let message = "*🛍️ NEW ORDER - DROP SHIPPER*\n\n*📦 PRODUCTS:*\n";
+      
+      cart.forEach((item, index) => {
+        total += item.price;
+        message += `\n${index + 1}. *${item.title}* - Rs. ${item.price}\n`;
+      });
+
+      message += `\n*💵 TOTAL BILL:* Rs. ${total.toLocaleString()}\n\n`;
+      message += "*📍 CUSTOMER DETAILS:*\n";
+      message += `👤 *Name:* ${name}\n📞 *Phone:* ${phone}\n🏙️ *City:* ${city}\n🏠 *Address:* ${address}\n`;
+
+      cart = [];
+      updateCartUI();
+      closeAllDrawers();
+
+      window.open(`https://wa.me/${targetNumber}?text=${encodeURIComponent(message)}`, '_blank');
+    }
+
+    function filterProducts() {
+      const input = document.getElementById('searchInput').value.toLowerCase();
+      document.querySelectorAll('.product-card').forEach(card => {
+        const title = card.getAttribute('data-title').toLowerCase();
+        card.style.display = title.includes(input) ? 'flex' : 'none';
+      });
+    }
+
+    function toggleTheme() {
+      const currentTheme = document.documentElement.getAttribute('data-theme');
+      const themeBtnIcon = document.querySelector('#themeBtn i');
+
+      if (currentTheme === 'dark') {
+        document.documentElement.removeAttribute('data-theme');
+        themeBtnIcon.className = 'fa-solid fa-moon';
+      } else {
+        document.documentElement.setAttribute('data-theme', 'dark');
+        themeBtnIcon.className = 'fa-solid fa-sun';
+      }
+    }
+  </script>
+</body>
+</html>    .cart-items { flex: 1; overflow-y: auto; padding: 10px; }
+    .cart-item { display: flex; align-items: center; justify-content: space-between; padding: 8px; border-bottom: 1px solid var(--border-color); font-size: 11px; }
+    .cart-footer { padding: 15px; border-top: 1px solid var(--border-color); }
+    
+    .address-section input, .address-section textarea { width: 100%; padding: 6px; margin-bottom: 6px; font-size: 11px; border: 1px solid var(--border-color); border-radius: 4px; background: var(--card-bg); color: var(--text-color); outline: none; }
+    .checkout-btn { width: 100%; background: #25d366; color: #ffffff; border: none; padding: 10px; font-weight: bold; border-radius: 5px; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 12px; }
+  </style>
+</head>
+<body>
+
+  <div class="mobile-container">
+    
+    <!-- PAGE 1: SIGN UP -->
+    <div class="screen active" id="signUpScreen">
+      <div class="auth-container">
+        <div class="auth-header">
+          <i class="fa-solid fa-truck-fast"></i>
+          <h2>DROP SHIPPER</h2>
+          <p>Sign up once to access the store</p>
+        </div>
+        <form class="auth-form" onsubmit="handleSignUp(event)">
+          <div class="form-group">
+            <label>Email Address</label>
+            <input type="email" id="userEmail" placeholder="example@gmail.com" required />
+          </div>
+          <div class="form-group">
+            <label>Password</label>
+            <input type="password" id="userPass" placeholder="••••••••" required />
+          </div>
+          <button type="submit" class="auth-btn">ENTER STORE</button>
+        </form>
+      </div>
+    </div>
+
+    <!-- PAGE 2: MAIN STORE -->
+    <div class="screen hidden" id="mainStoreScreen">
+      <div class="header">
+        <div class="header-top">
+          <div class="brand-logo">
+            <i class="fa-solid fa-truck-fast"></i>
+            <div class="brand-text">
+              <h1>DROP SHIPPER</h1>
+              <span>STORE BY X CHEEMA</span>
+            </div>
+          </div>
+          <div class="header-actions">
+            <button class="icon-btn" onclick="toggleCart()">
+              <i class="fa-solid fa-cart-shopping"></i>
+              <span class="cart-badge" id="cartBadge">0</span>
+            </button>
+            <button class="icon-btn" onclick="toggleTheme()" id="themeBtn">
+              <i class="fa-solid fa-moon"></i>
+            </button>
+          </div>
+        </div>
+
+        <div class="search-box">
+          <input type="text" id="searchInput" onkeyup="filterProducts()" placeholder="Search product..."/>
+          <button class="search-btn"><i class="fa-solid fa-magnifying-glass"></i></button>
+        </div>
+      </div>
+
+      <!-- Products Grid -->
+      <div class="products" id="productList"></div>
+
+      <!-- FOOTER -->
+      <footer class="footer">
+        <div style="font-size:11px;">
+          <b>DROP SHIPPER</b><br>
+          Pakistan's trusted dropshipping platform.
+        </div>
+        <div class="footer-links">
+          <a href="#">Privacy Policy</a>
+          <a href="#">Shipping Details</a>
+          <a href="https://wa.me/923292231778" target="_blank">Contact Us</a>
+        </div>
+        <div style="text-align:center; font-size:10px; color:#777;">
+          &copy; 2026 DROP SHIPPER BY X CHEEMA.
+        </div>
+      </footer>
+
+      <div class="cart-overlay" id="cartOverlay" onclick="closeAllDrawers()"></div>
+
+      <!-- Cart Drawer -->
+      <div class="cart-drawer" id="cartDrawer">
+        <div class="cart-header">
+          <h3>Checkout Details</h3>
+          <i class="fa-solid fa-xmark" style="cursor:pointer;" onclick="toggleCart()"></i>
+        </div>
+        
+        <div class="cart-items" id="cartItemsContainer"></div>
+
+        <div class="cart-footer">
+          <div class="address-section">
+            <h4 style="font-size:12px; margin-bottom:6px; color:#a71822;">Saved Delivery Address</h4>
+            <input type="text" id="custName" oninput="saveAddressLocally()" placeholder="Full Name *" required/>
+            <input type="tel" id="custPhone" oninput="saveAddressLocally()" placeholder="Phone Number *" required/>
+            <input type="text" id="custCity" oninput="saveAddressLocally()" placeholder="City *" required/>
+            <textarea id="custAddress" oninput="saveAddressLocally()" rows="2" placeholder="Full Address *" required></textarea>
+          </div>
+
+          <div style="display:flex; justify-content:space-between; font-weight:bold; margin-bottom:10px;">
+            <span>Total:</span>
+            <span id="cartTotal">Rs. 0</span>
+          </div>
+          <button class="checkout-btn" onclick="sendToWhatsApp()"><i class="fa-brands fa-whatsapp"></i> SEND TO WHATSAPP</button>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- PRODUCT DETAIL VIEW MODAL -->
+    <div class="product-detail-modal" id="productDetailModal">
+      <div class="detail-header">
+        <button class="back-btn" onclick="closeProductDetail()"><i class="fa-solid fa-arrow-left"></i></button>
+      </div>
+      <div class="detail-img-container">
+        <img id="detailImage" src="" alt="Product Image"/>
+      </div>
+      <div class="detail-body">
+        <div class="detail-title" id="detailTitle">Product Title</div>
+        <div class="detail-price" id="detailPrice">Rs. 0</div>
+        <div>
+          <h4 style="font-size:14px; border-bottom:2px solid #a71822; padding-bottom:4px; margin-bottom:8px; display:inline-block;">Description</h4>
+          <p id="detailDescription" style="font-size:12px; color:#777; line-height:1.6;"></p>
+        </div>
+      </div>
+
+      <div style="position:sticky; bottom:0; background:var(--card-bg); padding:15px; border-top:1px solid var(--border-color);">
+        <button class="auth-btn" id="detailBuyBtn" style="margin-top:0;">ADD TO CART & CHECKOUT</button>
+      </div>
+    </div>
+
+  </div>
+
+  <script>
     let cart = [];
 
     window.addEventListener('DOMContentLoaded', () => {
